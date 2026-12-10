@@ -43,6 +43,11 @@ Rojo y entre paréntesis = gasto; verde = ingreso; Σ = el importe sale de la su
 
 Si alguien ha guardado otra versión mientras editabas, la web te avisa antes de sobrescribirla.
 
+## Sincronización automática
+
+- Al pulsar «Guardar», el commit va directo a `main` y GitHub Pages vuelve a publicar la web sola (tarda 1-2 minutos).
+- La página abierta comprueba cada minuto (y cada vez que vuelves a la pestaña) si hay una versión nueva de los datos y la carga sin recargar. Si tienes cambios sin subir, no los pisa: te avisa.
+
 ## Sobre los números
 
 Los datos de `datos.js` son exactamente los del archivo HTML original (*Controlador de gastos ANEM, 1 dic*) y los cálculos usan las mismas fórmulas, así que todos los importes, totales y desviaciones coinciden con los de aquel archivo.

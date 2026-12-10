@@ -27,7 +27,7 @@ const store={
 };
 
 /* ---------- datos ---------- */
-const FILE=JSON.parse(JSON.stringify(window.ANEM_DATOS));
+let FILE=JSON.parse(JSON.stringify(window.ANEM_DATOS));
 let D=JSON.parse(JSON.stringify(FILE));
 let baseSaved=FILE.meta.savedAt||0;   // versión de datos.js sobre la que se trabaja
 let dirty=false,draftInfo=null,publishedInfo=null;
@@ -246,7 +246,7 @@ function renderChrome(){
   const np=openP(D.recibir).length+openP(D.hacer).length;$('#nPend').textContent=np||'';
   setStatus();
   const bn=$('#banner');
-  if(draftInfo&&dirty){bn.hidden=false;bn.innerHTML=`<span><b>Tienes cambios sin subir</b> hechos en este navegador (${esc(fmtDate(draftInfo.ts))}). Los estás viendo ahora.${conflict?' <b>Ojo:</b> desde entonces se ha publicado otra versión de los datos; si guardas, la sustituirás.':''}</span><button class="btn sm pri" data-act="bannerSave">Guardar ahora</button><button class="btn sm" data-act="discard">Descartar mis cambios</button>`}
+  if(dirty&&(draftInfo||conflict)){bn.hidden=false;bn.innerHTML=`<span><b>Tienes cambios sin subir</b> hechos en este navegador${draftInfo?' ('+esc(fmtDate(draftInfo.ts))+')':''}. Los estás viendo ahora.${conflict?' <b>Ojo:</b> desde entonces se ha publicado otra versión de los datos; si guardas, la sustituirás.':''}</span><button class="btn sm pri" data-act="bannerSave">Guardar ahora</button><button class="btn sm" data-act="discard">Descartar mis cambios</button>`}
   else if(publishedInfo){bn.hidden=false;bn.innerHTML=`<span>✓ Tus últimos cambios ya están en GitHub. La web pública puede tardar un par de minutos en mostrarlos.</span><button class="btn sm" data-act="hideBanner">Vale</button>`}
   else bn.hidden=true;
   $('#fInfo').textContent='Datos guardados por última vez el '+fmtDate(FILE.meta.savedAt)+' · ANEM · Tesorería';
@@ -602,5 +602,36 @@ window.addEventListener('beforeunload',e=>{if(dirty&&ED()){e.preventDefault();e.
 /* acceso para pruebas */
 window.ANEM_APP={buildDatos:()=>buildDatos(D),totals,amt,cval};
 
+/* =====================================================================
+   SINCRONIZACIÓN AUTOMÁTICA
+   Cada minuto (y al volver a la pestaña) mira si hay una versión más
+   nueva de datos.js publicada y, si no tienes cambios sin subir, la carga.
+   ===================================================================== */
+let syncing=false;
+async function sync(){
+  if(syncing||location.protocol==='file:'||document.visibilityState==='hidden')return;
+  syncing=true;
+  try{
+    const r=await fetch('datos.js?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;
+    const txt=await r.text(),i=txt.indexOf('=');if(i<0)return;
+    const nd=JSON.parse(txt.slice(i+1).trim().replace(/;\s*$/,''));
+    const ts=nd.meta&&nd.meta.savedAt||0;
+    if(ts<=(FILE.meta.savedAt||0))return;          // nada nuevo
+    if(dirty){FILE=nd;if(ts>baseSaved){conflict=true;renderChrome()}return}   // tienes cambios: no se pisan, solo se avisa
+    if(ts<(D.meta.savedAt||0)){FILE=nd;renderChrome();return}                 // lo que ves ya es más nuevo
+    const a=document.activeElement;if(a&&a.matches('input,select')&&a.id!=='q')return; // reintenta cuando dejes de escribir
+    FILE=nd;if(publishedInfo){publishedInfo=null;store.del(LS)}
+    const same=ts===(D.meta.savedAt||0);
+    D=JSON.parse(JSON.stringify(nd));baseSaved=ts;
+    const y=window.scrollY;render();window.scrollTo(0,y);
+    if(!same)toast('Datos actualizados con la última versión publicada');
+  }catch(e){/* sin conexión o archivo a medio publicar: se reintenta luego */}
+  finally{syncing=false}
+}
+setInterval(sync,60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+window.addEventListener('focus',sync);
+
 readHash();render();
+setTimeout(sync,1500);
 })();
